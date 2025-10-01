@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Крестики-нолики</title>
+<style>
+*{box-sizing:border-box;}
+body{font-family:Arial,Helvetica,sans-serif;background:linear-gradient(135deg,#89f7fe,#66a6ff);display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:20px;}
+.container{width:360px;text-align:center;background:rgba(255,255,255,0.95);padding:20px;border-radius:16px;box-shadow:0 8px 20px rgba(0,0,0,0.2);}
+h1{margin-bottom:16px;}
+.mode, .difficulty{margin-bottom:16px;font-size:14px;}
+.mode label, .difficulty label{margin-right:16px;cursor:pointer;}
+#status{margin-bottom:16px;font-weight:600;font-size:16px;}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}
+.cell{background:#fff;border-radius:12px;height:100px;font-size:48px;font-weight:700;display:flex;justify-content:center;align-items:center;cursor:pointer;user-select:none;box-shadow:0 4px 10px rgba(0,0,0,0.1);transition:transform 0.2s, background 0.3s;}
+.cell:hover{transform:scale(1.05);}
+.cell.disabled{cursor:default;opacity:0.8;}
+.cell.win{background:linear-gradient(135deg,#f6d365,#fda085);animation: winFlash 1s ease-in-out infinite alternate;}
+.cell span{display:inline-block;transform:scale(0);animation: pop 0.3s forwards;}
+@keyframes pop{0%{transform:scale(0);}50%{transform:scale(1.2);}100%{transform:scale(1);}}
+@keyframes winFlash{0%{background:linear-gradient(135deg,#f6d365,#fda085);}50%{background:linear-gradient(135deg,#fda085,#f6d365);}100%{background:linear-gradient(135deg,#f6d365,#fda085);}}
+button{padding:10px 20px;border-radius:12px;border:none;background:#66a6ff;color:#fff;font-weight:600;cursor:pointer;transition:background 0.2s, transform 0.1s;}
+button:hover{background:#5584e0;transform:scale(1.05);}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Крестики-нолики</h1>
+
+  <div class="mode">
+    <label><input type="radio" name="gameMode" value="human" checked> Игрок vs Игрок</label>
+    <label><input type="radio" name="gameMode" value="bot"> Игрок vs Бот</label>
+  </div>
+
+  <div class="difficulty">
+    <label><input type="radio" name="difficulty" value="easy" checked> Легко</label>
+    <label><input type="radio" name="difficulty" value="medium"> Сложно</label>
+    <label><input type="radio" name="difficulty" value="hard"> Невозможно</label>
+  </div>
+
+  <div id="status">Ход: X</div>
+  <div id="board" class="board"></div>
+  <button id="reset">Новая игра</button>
+</div>
+
+<script>
+(function(){
+const boardEl=document.getElementById('board');
+const statusEl=document.getElementById('status');
+const resetBtn=document.getElementById('reset');
+const gameModeRadios=document.querySelectorAll('input[name="gameMode"]');
+const difficultyRadios=document.querySelectorAll('input[name="difficulty"]');
+
+let board=[];
+let currentPlayer='X';
+let gameOver=false;
+let gameMode='human';
+let difficulty='easy';
+let firstPlayer='X'; // первый ход нового раунда
+
+gameModeRadios.forEach(r=>{
+  r.addEventListener('change',()=>{gameMode=r.value; init();});
+});
+difficultyRadios.forEach(r=>{
+  r.addEventListener('change',()=>{difficulty=r.value;});
+});
+
+const WIN_COMBOS=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+function init(){
+  board=Array(9).fill(null);
+  currentPlayer=firstPlayer;
+  gameOver=false;
+  statusEl.textContent=`Ход: ${currentPlayer}`;
+  boardEl.innerHTML='';
+  for(let i=0;i<9;i++){
+    const cell=document.createElement('div');
+    cell.className='cell';
+    cell.dataset.index=i;
+    cell.addEventListener('click',onCellClick);
+    boardEl.appendChild(cell);
+  }
+
+  // Если режим бот и первый ход O, бот ходит автоматически
+  if(gameMode==='bot' && currentPlayer==='O'){
+    setTimeout(botMove, 200);
+  }
+}
+
+function onCellClick(e){
+  if(gameOver) return;
+  const idx=Number(e.currentTarget.dataset.index);
+  if(board[idx]) return;
+
+  board[idx]=currentPlayer;
+  renderCell(idx);
+
+  const winInfo=checkWin(board,currentPlayer);
+  if(winInfo.win){endGameWin(winInfo.combo);return;}
+  if(checkDraw()){endGameDraw();return;}
+
+  // Чередование игроков
+  currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+  statusEl.textContent = `Ход: ${currentPlayer}`;
+
+  if(gameMode==='bot' && currentPlayer==='O'){
+    setTimeout(botMove, 200);
+  }
+}
+
+function renderCell(idx){
+  const cell=boardEl.querySelector(`.cell[data-index="${idx}"]`);
+  cell.innerHTML=`<span>${board[idx]}</span>`;
+  cell.classList.add('disabled');
+}
+
+function checkWin(bd,player){
+  for(const combo of WIN_COMBOS){
+    const [a,b,c]=combo;
+    if(bd[a]===player && bd[b]===player && bd[c]===player){
+      return {win:true,combo};
+    }
+  }
+  return {win:false,combo:null};
+}
+
+function checkDraw(){return board.every(x=>x!==null);}
+
+function endGameWin(combo){
+  gameOver=true;
+  statusEl.textContent=`Победа ты че? реально!: ${currentPlayer}!`;
+  combo.forEach(i=>boardEl.querySelector(`.cell[data-index="${i}"]`).classList.add('win'));
+  boardEl.querySelectorAll('.cell').forEach(c=>c.classList.add('disabled'));
+  // Меняем первого игрока для следующего раунда
+  firstPlayer = currentPlayer === 'X' ? 'O' : 'X';
+}
+
+function endGameDraw(){
+  gameOver=true;
+  statusEl.textContent='Артур пупсик, ничья!';
+  boardEl.querySelectorAll('.cell').forEach(c=>c.classList.add('disabled'));
+  firstPlayer = currentPlayer === 'X' ? 'O' : 'X';
+}
+
+// Бот
+function botMove(){
+  if(gameOver) return;
+  let move=null;
+
+  if(difficulty==='easy'){ 
+    const empty=board.map((v,i)=>v===null?i:null).filter(v=>v!==null);
+    move=empty[Math.floor(Math.random()*empty.length)];
+  } else if(difficulty==='medium'){ 
+    move=findBestMove('O') || findBestMove('X') || randomMove();
+  } else if(difficulty==='hard'){ 
+    move=minimax(board,'O').index;
+  }
+
+  if(move!==null){
+    board[move]='O';
+    renderCell(move);
+    const winInfo=checkWin(board,'O');
+    if(winInfo.win){endGameWin(winInfo.combo);return;}
+    if(checkDraw()){endGameDraw();return;}
+    currentPlayer='X';
+    statusEl.textContent=`Ход: ${currentPlayer}`;
+  }
+}
+
+function randomMove(){
+  const empty=board.map((v,i)=>v===null?i:null).filter(v=>v!==null);
+  return empty[Math.floor(Math.random()*empty.length)];
+}
+
+function findBestMove(player){
+  for(const combo of WIN_COMBOS){
+    const [a,b,c]=combo;
+    const line=[board[a],board[b],board[c]];
+    if(line.filter(x=>x===player).length===2 && line.includes(null)){
+      return combo[line.indexOf(null)];
+    }
+  }
+  return null;
+}
+
+function minimax(newBoard, player){
+  const availSpots=newBoard.map((v,i)=>v===null?i:null).filter(v=>v!==null);
+  if(checkWin(newBoard,'X').win) return {score:-10};
+  if(checkWin(newBoard,'O').win) return {score:10};
+  if(availSpots.length===0) return {score:0};
+
+  const moves=[];
+  for(const i of availSpots){
+    const move={index:i};
+    newBoard[i]=player;
+    const result=minimax(newBoard,player==='O'?'X':'O');
+    move.score=result.score;
+    newBoard[i]=null;
+    moves.push(move);
+  }
+
+  let bestMove;
+  if(player==='O'){
+    let bestScore=-Infinity;
+    for(const m of moves){if(m.score>bestScore){bestScore=m.score; bestMove=m;}}
+    return bestMove;
+  } else {
+    let bestScore=Infinity;
+    for(const m of moves){if(m.score<bestScore){bestScore=m.score; bestMove=m;}}
+    return bestMove;
+  }
+}
+
+resetBtn.addEventListener('click',init);
+init();
+})();
+</script>
+</body>
+</html>
